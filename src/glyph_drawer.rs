@@ -24,9 +24,9 @@ impl OutlineBuilder for DrawQueue {
 
 fn glyph_svg(face: &Face, c: char) -> Option<DrawQueue> {
 	let id = face.glyph_index(c)?;
-	let mut path = DrawQueue { queue: vec![], width: 200 };
-	let r = face.outline_glyph(id, &mut path)?;
-	path.width = r.x_max as i32;
+	let advance = face.glyph_hor_advance(id)? as i32;
+	let mut path = DrawQueue { queue: vec![], width: advance };
+	let _ = face.outline_glyph(id, &mut path);
 	Some(path)
 }
 
@@ -49,8 +49,9 @@ impl GlyphDrawer {
 	}
 
 	pub fn queue(&mut self, char: char) {
-		let queue = glyph_svg(&self.face, char).unwrap();
-		self.queue.push_back(queue);
+		if let Some(queue) = glyph_svg(&self.face, char) {
+			self.queue.push_back(queue);
+		}
 	}
 
 	pub fn plot_next(&mut self, pen_plotter: &mut PenPlotter) -> Result<(), PlotterError> {
