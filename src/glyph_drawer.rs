@@ -4,6 +4,24 @@ use crate::glyph_drawer::DrawCommand::{Close, CurveTo, LineTo, MoveTo, QuadTo};
 use crate::pen_connection::PlotterError;
 use crate::pen_plotter::PenPlotter;
 
+macro_rules! fonts {
+	($($name:ident),*) => {
+		pub const FONTS: &[(&str, &[u8])] = &[$((stringify!($name), include_bytes!(concat!("font/", stringify!($name), ".ttf")))),*];
+	};
+}
+
+fonts!(
+	arial, bangers, baskerville, bauhaus, blackadder, brush_script, bungee_shade, butcherman, caveat,
+	chiller, cinzel, codystar, comic_neue, comic_sans, consolas, courier, courier_prime, creepster,
+	curlz, dancing_script, eater, ewert, fascinate, fira_code, fraktur, frijole, garamond, georgia,
+	gigi, great_vibes, harlow, henny_penny, impact, jetbrains, jokerman, kunstler, lato, lobster,
+	lobster_two, londrina_sketch, macondo, magneto, merriweather, metal_mania, mistral, monoton,
+	nosifer, old_english, open_sans, oswald, pacifico, papyrus, parchment, permanent_marker,
+	pirata_one, playfair, press_start, ravie, rye, sancreek, segoe_script, shadows_into_light,
+	showcard, snap, special_elite, stencil, times, typewriter, uncial, verdana, vivaldi, vt323,
+	wingdings
+);
+
 enum DrawCommand {
 	MoveTo(f32, f32),
 	LineTo(f32, f32),
@@ -41,11 +59,12 @@ pub struct GlyphDrawer {
 }
 
 impl GlyphDrawer {
-	pub fn new() -> Self {
-		let data: &'static [u8] = include_bytes!("font/jetbrains.ttf");
-		let face = Face::parse(data, 0).unwrap();
+	pub fn new(font: usize) -> Self {
+		Self { face: Face::parse(FONTS[font].1, 0).unwrap(), queue: vec![].into() }
+	}
 
-		Self { face, queue: vec![].into() }
+	pub fn set_font(&mut self, font: usize) {
+		self.face = Face::parse(FONTS[font].1, 0).unwrap();
 	}
 
 	pub fn queue(&mut self, char: char) {
