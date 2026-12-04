@@ -6,6 +6,7 @@ pub struct PenPlotter {
 	offset: (i32, i32),
 	cursor: (i32, i32),
 	contour_start: (i32, i32),
+	pen_is_down: Option<bool>,
 }
 
 pub type Result<T> = std::result::Result<T, PlotterError>;
@@ -14,7 +15,7 @@ const DEFAULT_STEP_DURATION: i32 = 1;
 
 impl PenPlotter {
 	pub fn new(connection: PenConnection) -> Self {
-		Self { connection, offset: (0, 0), cursor: (0, 0), contour_start: (0, 0) }
+		Self { connection, offset: (0, 0), cursor: (0, 0), contour_start: (0, 0), pen_is_down: None }
 	}
 
 	pub fn move_to(&mut self, x: i32, y: i32) -> Result<()> {
@@ -99,12 +100,18 @@ impl PenPlotter {
 	}
 
 	pub fn pen_down(&mut self) -> Result<()> {
-		self.connection.send("SP,1")?;
+		if self.pen_is_down != Some(true) {
+			self.connection.send("SP,0")?;
+			self.pen_is_down = Some(true);
+		}
 		Ok(())
 	}
 
 	pub fn pen_up(&mut self) -> Result<()> {
-		self.connection.send("SP,0")?;
+		if self.pen_is_down != Some(false) {
+			self.connection.send("SP,1")?;
+			self.pen_is_down = Some(false);
+		}
 		Ok(())
 	}
 }
