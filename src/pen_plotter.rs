@@ -5,6 +5,7 @@ pub struct PenPlotter {
 	connection: PenConnection,
 	offset: (i32, i32),
 	cursor: (i32, i32),
+	contour_start: (i32, i32),
 }
 
 pub type Result<T> = std::result::Result<T, PlotterError>;
@@ -13,55 +14,66 @@ const DEFAULT_STEP_DURATION: i32 = 1;
 
 impl PenPlotter {
 	pub fn new(connection: PenConnection) -> Self {
-		Self { connection, offset: (0, 0), cursor: (0, 0) }
+		Self { connection, offset: (0, 0), cursor: (0, 0), contour_start: (0, 0) }
 	}
 
 	pub fn move_to(&mut self, x: i32, y: i32) -> Result<()> {
 		self.pen_up()?;
-		self.cursor = (x, y);
-		self.step((x - self.cursor.0) + self.offset.0, (y - self.cursor.1) + self.offset.1)?;
-		Ok(())
+		self.contour_start = (x, y);
+		self.goto(x, y)
 	}
 
 	pub fn line_to(&mut self, x: i32, y: i32) -> Result<()> {
 		self.pen_down()?;
-		self.cursor = (x, y);
-		self.step((x - self.cursor.0) + self.offset.0, (y - self.cursor.1) + self.offset.1)?;
-		Ok(())
+		self.goto(x, y)
 	}
 
 	pub fn quad_to(&mut self, x1: i32, y1: i32, x2: i32, y2: i32) -> Result<()> {
-		let path = kurbo::PathEl::QuadTo(Point::new(x1 as f64, y1 as f64), Point::new(x2 as f64, y2 as f64));
-		let mut segments: Vec<kurbo::PathEl> = vec![];
-		let add_to = |path: kurbo::PathEl| segments.push(path);
-		kurbo::flatten([path], 0.01, add_to);
-		
-		self.move_to(x1, x2)?;
-		for segment in segments {
-			if let kurbo::PathEl::LineTo(point) = segment {
-				self.line_to(point.x as i32, point.y as i32)?;
-			}
-		}
-		Ok(())
+		let start = self.glyph_pos();
+		let path = [
+			kurbo::PathEl::MoveTo(start),
+			kurbo::PathEl::QuadTo(Point::new(x1 as f64, y1 as f64), Point::new(x2 as f64, y2 as f64)),
+		];
+		self.draw_flattened(path)
 	}
 
 	pub fn curve_to(&mut self, x1: i32, y1: i32, x2: i32, y2: i32, x3: i32, y3: i32) -> Result<()> {
-		let path = kurbo::PathEl::CurveTo(Point::new(x1 as f64, y1 as f64), Point::new(x2 as f64, y2 as f64), Point::new(x3 as f64, y3 as f64));
-		let mut segments: Vec<kurbo::PathEl> = vec![];
-		let add_to = |path: kurbo::PathEl| segments.push(path);
-		kurbo::flatten([path], 0.01, add_to);
+		let start = self.glyph_pos();
+		let path = [
+			kurbo::PathEl::MoveTo(start),
+			kurbo::PathEl::CurveTo(Point::new(x1 as f64, y1 as f64), Point::new(x2 as f64, y2 as f64), Point::new(x3 as f64, y3 as f64)),
+		];
+		self.draw_flattened(path)
+	}
 
-		self.move_to(x1, x2)?;
+	pub fn close(&mut self) -> Result<()> {
+		let (x, y) = self.contour_start;
+		self.line_to(x, y)
+	}
+
+	fn glyph_pos(&self) -> Point {
+		Point::new((self.cursor.0 - self.offset.0) as f64, (self.cursor.1 - self.offset.1) as f64)
+	}
+
+	fn draw_flattened(&mut self, path: [kurbo::PathEl; 2]) -> Result<()> {
+		let mut segments: Vec<kurbo::PathEl> = vec![];
+		kurbo::flatten(path, 1.0, |el| segments.push(el));
+		self.pen_down()?;
 		for segment in segments {
 			if let kurbo::PathEl::LineTo(point) = segment {
-				self.line_to(point.x as i32, point.y as i32)?;
+				self.goto(point.x.round() as i32, point.y.round() as i32)?;
 			}
 		}
 		Ok(())
 	}
 
-	pub fn close(&mut self) -> Result<()> {
-		self.move_to(0,0)?;
+	fn goto(&mut self, x: i32, y: i32) -> Result<()> {
+		let target = (x + self.offset.0, y + self.offset.1);
+		let delta = (target.0 - self.cursor.0, target.1 - self.cursor.1);
+		self.cursor = target;
+		if delta != (0, 0) {
+			self.step(delta.0, delta.1)?;
+		}
 		Ok(())
 	}
 
@@ -71,7 +83,7 @@ impl PenPlotter {
 	}
 
 	pub fn step(&mut self, step_x: i32, step_y: i32) -> Result<()> {
-		let duration = ((step_x * step_x) + (step_y * step_y)).isqrt() * DEFAULT_STEP_DURATION;
+		let duration = ((step_x * step_x) + (step_y * step_y)).isqrt().max(1) * DEFAULT_STEP_DURATION;
 		self.connection.send(format!("SM,{},{},{}", duration, step_x, step_y).as_str())?;
 		Ok(())
 	}
