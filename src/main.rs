@@ -40,12 +40,14 @@ fn plot_loop(chars: Arc<Mutex<(VecDeque<char>, VecDeque<char>)>>) -> Result<()> 
     let mut glyph_drawer = GlyphDrawer::new();
 
     loop {
-        let next = chars.lock().unwrap().0.pop_front();
+        let next = chars.lock().unwrap().0.front().copied();
         match next {
             Some(c) => {
                 glyph_drawer.queue(c);
                 glyph_drawer.plot_next(&mut pen_plotter)?;
-                chars.lock().unwrap().1.push_back(c);
+                let mut chars = chars.lock().unwrap();
+                chars.0.pop_front();
+                chars.1.push_back(c);
             }
             None => thread::sleep(Duration::from_millis(20)),
         }

@@ -20,11 +20,16 @@ pub struct Tui {
 impl Tui {
 	pub fn new(chars: Arc<Mutex<(VecDeque<char>, VecDeque<char>)>>) -> Self {
 		let terminal = ratatui::init();
-		ratatui::restore();
 		Self { terminal, chars, error_state: None }
 	}
 
 	pub fn run(&mut self, spawn_plotter: impl Fn() -> mpsc::Receiver<PlotterError>) -> std::io::Result<()> {
+		let result = self.run_inner(spawn_plotter);
+		ratatui::restore();
+		result
+	}
+
+	fn run_inner(&mut self, spawn_plotter: impl Fn() -> mpsc::Receiver<PlotterError>) -> std::io::Result<()> {
 		let mut reciever = spawn_plotter();
 		loop {
 			if let Ok(err) = reciever.try_recv() {
@@ -51,19 +56,12 @@ impl Tui {
 				} else {
 					let spans: Vec<Span> = {
 						let chars = self.chars.lock().unwrap();
-						let matched = chars.0.iter().zip(chars.1.iter())
-							.take_while(|(a, b)| a == b)
-							.count();
-						chars.0.iter().enumerate().map(|(i, c)| {
-							let span = Span::raw(c.to_string());
-							if i < matched {
-								span.green()
-							} else if i == matched {
-								span.yellow()
-							} else {
-								span.white()
-							}
-						}).collect()
+						chars.1.iter().map(|c| Span::raw(c.to_string()).green())
+							.chain(chars.0.iter().enumerate().map(|(i, c)| {
+								let span = Span::raw(c.to_string());
+								if i == 0 { span.yellow() } else { span.white() }
+							}))
+							.collect()
 					};
 					let input_box = Paragraph::new(Line::from(spans))
 						.block(Block::bordered().title(" Typed ".bold()));
@@ -95,7 +93,7 @@ impl Tui {
 						},
 						KeyCode::Backspace => {
 							let mut chars = self.chars.lock().unwrap();
-							if chars.0.len() > chars.1.len() + 1 {
+							if chars.0.len() > 1 {
 								chars.0.pop_back();
 							}
 						}
