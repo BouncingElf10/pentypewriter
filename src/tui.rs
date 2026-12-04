@@ -8,6 +8,7 @@ use ratatui::style::Stylize;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Paragraph, Wrap};
 use ratatui::DefaultTerminal;
+use crate::debug_log;
 use crate::pen_connection::PlotterError;
 
 pub struct Tui {
@@ -27,6 +28,7 @@ impl Tui {
 		let mut reciever = spawn_plotter();
 		loop {
 			if let Ok(err) = reciever.try_recv() {
+				debug_log::log(format!("error shown in TUI: {err}"));
 				self.error_state = Some(err);
 			}
 
@@ -83,6 +85,7 @@ impl Tui {
 							return Ok(())
 						}
 						KeyCode::Char('r') if self.error_state.is_some() => {
+							debug_log::log("reset requested (retry)");
 							self.error_state = None;
 							reciever = spawn_plotter();
 						}

@@ -3,6 +3,7 @@ use std::io::{self, BufRead, BufReader, Read, Write};
 use std::time::Duration;
 
 use serialport::{SerialPort, SerialPortType};
+use crate::debug_log;
 
 const EBB_VID: u16 = 0x04D8;
 const EBB_PID: u16 = 0xFD92;
@@ -59,12 +60,15 @@ pub struct PenConnection<T: Read + Write = Box<dyn SerialPort>> {
 
 impl PenConnection {
     pub fn connect() -> Result<Self> {
+        debug_log::log("searching for EBB board");
         let name = find_ports()?.into_iter().next().ok_or(PlotterError::NotFound)?;
         Self::open(&name)
     }
 
     pub fn open(port: &str) -> Result<Self> {
+        debug_log::log(format!("opening port {port}"));
         let port = serialport::new(port, 9600).timeout(TIMEOUT).open()?;
+        debug_log::log("port opened");
         Ok(Self::from_stream(port))
     }
 }
@@ -75,6 +79,17 @@ impl<T: Read + Write> PenConnection<T> {
     }
 
     pub fn send(&mut self, cmd: &str) -> Result<Vec<String>> {
+        debug_log::log(cmd);
+        let result = self.send_inner(cmd);
+        match &result {
+            Ok(data) if data.is_empty() => debug_log::log("OK"),
+            Ok(data) => debug_log::log(format!("OK {data:?}")),
+            Err(e) => debug_log::log(format!("`{cmd}` failed: {e}")),
+        }
+        result
+    }
+
+    fn send_inner(&mut self, cmd: &str) -> Result<Vec<String>> {
         let out = self.link.get_mut();
         out.write_all(cmd.as_bytes())?;
         out.write_all(b"\r")?;
@@ -98,6 +113,16 @@ impl<T: Read + Write> PenConnection<T> {
     }
 
     pub fn version(&mut self) -> Result<String> {
+        debug_log::log("V");
+        let result = self.version_inner();
+        match &result {
+            Ok(v) => debug_log::log(v),
+            Err(e) => debug_log::log(format!("`V` failed: {e}")),
+        }
+        result
+    }
+
+    fn version_inner(&mut self) -> Result<String> {
         let out = self.link.get_mut();
         out.write_all(b"V\r")?;
         out.flush()?;

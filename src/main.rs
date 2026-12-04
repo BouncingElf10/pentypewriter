@@ -2,6 +2,7 @@ mod pen_connection;
 mod pen_plotter;
 mod glyph_drawer;
 mod tui;
+mod debug_log;
 
 use std::collections::VecDeque;
 use std::io;
@@ -15,6 +16,7 @@ use crate::pen_plotter::PenPlotter;
 use crate::tui::Tui;
 
 fn main() -> io::Result<()> {
+    debug_log::log("started");
     let chars = Arc::new(Mutex::new((VecDeque::new(), VecDeque::new())));
     let plot_chars = Arc::clone(&chars);
 
@@ -22,8 +24,10 @@ fn main() -> io::Result<()> {
         let plot_chars = Arc::clone(&plot_chars);
         let (sender, receiver) = mpsc::channel::<PlotterError>();
         thread::spawn(move || {
+            debug_log::log("plot thread started");
             if let Err(e) = plot_loop(plot_chars) {
-                sender.send(e).unwrap();
+                debug_log::log(format!("plot thread stopped: {e}"));
+                let _ = sender.send(e);
             }
         });
         receiver
