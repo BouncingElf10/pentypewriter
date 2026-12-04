@@ -45,9 +45,16 @@ fn plot_loop(chars: Arc<Mutex<(VecDeque<char>, VecDeque<char>)>>) -> Result<()> 
             Some(c) => {
                 glyph_drawer.queue(c);
                 glyph_drawer.plot_next(&mut pen_plotter)?;
-                let mut chars = chars.lock().unwrap();
-                chars.0.pop_front();
-                chars.1.push_back(c);
+                let queue_empty = {
+                    let mut chars = chars.lock().unwrap();
+                    chars.0.pop_front();
+                    chars.1.push_back(c);
+                    chars.0.is_empty()
+                };
+
+                if queue_empty {
+                    pen_plotter.pen_up()?;
+                }
             }
             None => thread::sleep(Duration::from_millis(20)),
         }
