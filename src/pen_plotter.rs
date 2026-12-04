@@ -6,6 +6,7 @@ pub struct PenPlotter {
 	offset: (i32, i32),
 	cursor: (i32, i32),
 	contour_start: (i32, i32),
+	contour: Vec<(i32, i32)>,
 	pen_is_down: Option<bool>,
 }
 
@@ -15,13 +16,15 @@ const DEFAULT_STEP_DURATION: i32 = 1;
 
 impl PenPlotter {
 	pub fn new(connection: PenConnection) -> Self {
-		Self { connection, offset: (0, 0), cursor: (0, 0), contour_start: (0, 0), pen_is_down: None }
+		Self { connection, offset: (0, 0), cursor: (0, 0), contour_start: (0, 0), contour: vec![], pen_is_down: None }
 	}
 
 	pub fn move_to(&mut self, x: i32, y: i32) -> Result<()> {
 		self.pen_up()?;
 		self.contour_start = (x, y);
-		self.goto(x, y)
+		self.goto(x, y)?;
+		self.contour = vec![(x, y)];
+		Ok(())
 	}
 
 	pub fn line_to(&mut self, x: i32, y: i32) -> Result<()> {
@@ -49,7 +52,37 @@ impl PenPlotter {
 
 	pub fn close(&mut self) -> Result<()> {
 		let (x, y) = self.contour_start;
-		self.line_to(x, y)
+		self.line_to(x, y)?;
+
+		let points = std::mem::take(&mut self.contour);
+		let perimeter: f64 = points.windows(2).map(|w| dist(w[0], w[1])).sum();
+		if perimeter == 0.0 {
+			return Ok(());
+		}
+		let mut segment = 0;
+		self.retrace(&points, &mut segment, 300.0)?;
+		self.connection.send("SP,1")?;
+		self.pen_is_down = Some(false);
+		self.retrace(&points, &mut segment, 300.0)
+	}
+
+	fn retrace(&mut self, points: &[(i32, i32)], segment: &mut usize, mut distance: f64) -> Result<()> {
+		let segments = points.len() - 1;
+		while distance > 0.0 {
+			let here = (self.cursor.0 - self.offset.0, self.cursor.1 - self.offset.1);
+			let target = points[*segment + 1];
+			let len = dist(here, target);
+			if len > distance {
+				let t = distance / len;
+				let x = here.0 + ((target.0 - here.0) as f64 * t).round() as i32;
+				let y = here.1 + ((target.1 - here.1) as f64 * t).round() as i32;
+				return self.goto(x, y);
+			}
+			self.goto(target.0, target.1)?;
+			distance -= len;
+			*segment = (*segment + 1) % segments;
+		}
+		Ok(())
 	}
 
 	fn glyph_pos(&self) -> Point {
@@ -73,6 +106,9 @@ impl PenPlotter {
 		let delta = (target.0 - self.cursor.0, target.1 - self.cursor.1);
 		self.cursor = target;
 		if delta != (0, 0) {
+			if self.pen_is_down == Some(true) {
+				self.contour.push((x, y));
+			}
 			self.step(delta.0, delta.1)?;
 		}
 		Ok(())
@@ -101,7 +137,9 @@ impl PenPlotter {
 
 	pub fn pen_down(&mut self) -> Result<()> {
 		if self.pen_is_down != Some(true) {
-			self.connection.send("SP,0,300")?;
+			// No delay: the motors start right away and the pen lands while already moving, so
+			// it never rests on the paper. `close` draws over the part missed while landing.
+			self.connection.send("SP,0")?;
 			self.pen_is_down = Some(true);
 		}
 		Ok(())
@@ -114,4 +152,8 @@ impl PenPlotter {
 		}
 		Ok(())
 	}
+}
+
+fn dist(a: (i32, i32), b: (i32, i32)) -> f64 {
+	(((b.0 - a.0) as f64).powi(2) + ((b.1 - a.1) as f64).powi(2)).sqrt()
 }
