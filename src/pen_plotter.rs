@@ -101,7 +101,7 @@ impl PenPlotter {
 
 	pub fn pen_down(&mut self) -> Result<()> {
 		if self.pen_is_down != Some(true) {
-			self.connection.send("SP,0")?;
+			self.connection.send("SP,0,300")?;
 			self.pen_is_down = Some(true);
 		}
 		Ok(())
@@ -109,7 +109,7 @@ impl PenPlotter {
 
 	pub fn pen_up(&mut self) -> Result<()> {
 		if self.pen_is_down != Some(false) {
-			self.connection.send("SP,1")?;
+			self.connection.send("SP,1,300")?;
 			self.pen_is_down = Some(false);
 		}
 		Ok(())
