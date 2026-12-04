@@ -42,7 +42,7 @@ pub struct GlyphDrawer {
 
 impl GlyphDrawer {
 	pub fn new() -> Self {
-		let data = std::fs::read("font/jetbrains.ttf").unwrap().leak();
+		let data: &'static [u8] = include_bytes!("font/jetbrains.ttf");
 		let face = Face::parse(data, 0).unwrap();
 
 		Self { face, queue: vec![].into() }
