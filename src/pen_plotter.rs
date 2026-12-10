@@ -13,6 +13,8 @@ pub struct PenPlotter {
 pub type Result<T> = std::result::Result<T, PlotterError>;
 
 const DEFAULT_STEP_DURATION: i32 = 1;
+/// Longest single `SM` move in ms; must stay well under the serial read timeout.
+const MAX_MOVE_DURATION: i32 = 500;
 
 impl PenPlotter {
 	pub fn new(connection: PenConnection) -> Self {
@@ -121,7 +123,16 @@ impl PenPlotter {
 
 	pub fn step(&mut self, step_x: i32, step_y: i32) -> Result<()> {
 		let duration = ((step_x * step_x) + (step_y * step_y)).isqrt().max(1) * DEFAULT_STEP_DURATION;
-		self.connection.send(format!("SM,{},{},{}", duration, step_x, step_y).as_str())?;
+		// The board only replies to a command once its motion queue has room, so the next
+		// command after a long move waits for that move to finish. Split long moves so no
+		// reply takes longer than the serial read timeout.
+		let chunks = (duration + MAX_MOVE_DURATION - 1) / MAX_MOVE_DURATION;
+		let (mut done_x, mut done_y, mut done_t) = (0, 0, 0);
+		for i in 1..=chunks {
+			let (x, y, t) = (step_x * i / chunks, step_y * i / chunks, duration * i / chunks);
+			self.connection.send(format!("SM,{},{},{}", t - done_t, x - done_x, y - done_y).as_str())?;
+			(done_x, done_y, done_t) = (x, y, t);
+		}
 		Ok(())
 	}
 

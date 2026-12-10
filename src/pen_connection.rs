@@ -2,12 +2,13 @@ use std::fmt;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::time::Duration;
 
-use serialport::{SerialPort, SerialPortType};
+use serialport::{ClearBuffer, SerialPort, SerialPortType};
 use crate::debug_log;
 
 const EBB_VID: u16 = 0x04D8;
 const EBB_PID: u16 = 0xFD92;
 const TIMEOUT: Duration = Duration::from_secs(2);
+const RESYNC_WAIT: Duration = Duration::from_millis(1200);
 
 #[derive(Debug)]
 pub enum PlotterError {
@@ -67,10 +68,20 @@ impl PenConnection {
 
     pub fn open(port: &str) -> Result<Self> {
         debug_log::log(format!("opening port {port}"));
-        let port = serialport::new(port, 9600).timeout(TIMEOUT).open()?;
+        let mut port = serialport::new(port, 9600).timeout(TIMEOUT).open()?;
         debug_log::log("port opened");
+        resync(port.as_mut())?;
         Ok(Self::from_stream(port))
     }
+}
+
+fn resync(port: &mut dyn SerialPort) -> Result<()> {
+    port.write_all(b"\r")?;
+    port.flush()?;
+    std::thread::sleep(RESYNC_WAIT);
+    port.clear(ClearBuffer::Input)?;
+    debug_log::log("port resynced");
+    Ok(())
 }
 
 impl<T: Read + Write> PenConnection<T> {
