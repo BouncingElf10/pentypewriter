@@ -14,6 +14,7 @@ pub type Result<T> = std::result::Result<T, PlotterError>;
 
 const DEFAULT_STEP_DURATION: i32 = 1;
 const MAX_MOVE_DURATION: i32 = 500;
+const SLOWDOWN: f64 = 0.8;
 
 impl PenPlotter {
 	pub fn new(connection: PenConnection) -> Self {
@@ -61,10 +62,10 @@ impl PenPlotter {
 			return Ok(());
 		}
 		let mut segment = 0;
-		self.retrace(&points, &mut segment, 300.0)?;
+		self.retrace(&points, &mut segment, 300.0 / SLOWDOWN)?;
 		self.connection.send("SP,1")?;
 		self.pen_is_down = Some(false);
-		self.retrace(&points, &mut segment, 300.0)
+		self.retrace(&points, &mut segment, 300.0 / SLOWDOWN)
 	}
 
 	fn retrace(&mut self, points: &[(i32, i32)], segment: &mut usize, mut distance: f64) -> Result<()> {
@@ -121,7 +122,8 @@ impl PenPlotter {
 	}
 
 	pub fn step(&mut self, step_x: i32, step_y: i32) -> Result<()> {
-		let duration = ((step_x * step_x) + (step_y * step_y)).isqrt().max(1) * DEFAULT_STEP_DURATION;
+		let length = ((step_x as f64).hypot(step_y as f64) * SLOWDOWN).round() as i32;
+		let duration = length.max(1) * DEFAULT_STEP_DURATION;
 		let (dx, dy) = (step_x, -step_y);
 		let (motor_1, motor_2) = (dx + dy, dx - dy);
 		let chunks = (duration + MAX_MOVE_DURATION - 1) / MAX_MOVE_DURATION;

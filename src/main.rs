@@ -20,7 +20,7 @@ fn main() -> io::Result<()> {
     debug_log::log("started");
     let chars = Arc::new(Mutex::new((VecDeque::new(), VecDeque::new())));
     let plot_chars = Arc::clone(&chars);
-    let font = Arc::new(AtomicUsize::new(FONTS.iter().position(|f| f.0 == "papyrus").unwrap()));
+    let font = Arc::new(AtomicUsize::new(FONTS.iter().position(|f| f.0 == "merriweather").unwrap()));
     let plot_font = Arc::clone(&font);
 
     Tui::new(chars, font).run(move || {
